@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Piano Master">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0b0a09">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Piano Master</title>
+<meta name="claude:search" content="A piano practice app for learning the notes on the keys, chords and scales. You name and find keys, build chords and scales by tapping a keyboard, read notes on treble and bass clef, and name chord types by ear. Learn views show any chord with inversions and fingering, any scale with its step pattern, and the chords in every key. Styled like a black grand piano with gold lettering and ivory keys.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Source+Sans+3:wght@400;600;700&family=Noto+Music&display=swap" rel="stylesheet">
+<style>
+/* IDEA: a black grand piano. Lacquer fallboard band with gold lettering, ivory and ebony keys, red felt strip. */
+:root{color-scheme:light dark;
+--bg:light-dark(#faf8f4,#0c0b0a);--card:light-dark(#ffffff,#171513);--ink:light-dark(#14110e,#f1ebdf);--mute:light-dark(#6b645b,#a39b8e);
+--line:light-dark(#e4ddd1,#2c2824);--gold:light-dark(#9c7a2e,#d6b56a);--lac:#0b0a09;--felt:#8e1b22;
+--ok:light-dark(#257048,#55b47f);--bad:light-dark(#b02a2a,#e2615a);--act:light-dark(#0b0a09,#d6b56a);--actink:light-dark(#e8cf8e,#0b0a09)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(4vw,16px)}
+button:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.chip,.btn,select{font:600 15px "Source Sans 3",sans-serif;min-height:44px;padding:0 15px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+select{border-radius:12px;font-size:16px;padding:0 10px}
+.seg button[aria-pressed=true],.chip[aria-pressed=true],.btn.primary{background:var(--act);border-color:var(--act);color:var(--actink)}
+.note{color:var(--mute);font-size:14px;margin:8px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="m-name">
+<style>
+.brand{position:relative;isolation:isolate;padding:20px 0 16px;margin-bottom:12px;color:#e9e2d3}
+.brand::before{content:'';position:absolute;z-index:-1;inset:0 -50vw;background:linear-gradient(180deg,#1d1b19 0%,#0b0a09 38%,#050505 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),inset 0 -5px 0 var(--felt)}
+.brand::after{content:'';position:absolute;z-index:-1;left:-50vw;right:-50vw;top:0;height:46%;background:linear-gradient(180deg,rgba(255,255,255,.07),transparent);pointer-events:none}
+h1{margin:0;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1 .logo{font:700 clamp(40px,10vw,56px)/1 "Cormorant Garamond",serif;letter-spacing:.02em;background:linear-gradient(180deg,#f4dc9a,#c9a050 55%,#a27a2c);-webkit-background-clip:text;background-clip:text;color:transparent}
+h1 .badge{font:italic 600 clamp(20px,5vw,26px) "Cormorant Garamond",serif;color:#d8bf82}
+.brand .sub{margin:4px 0 14px;color:#bdb4a4;font-size:15px}
+#sections{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#1a1816;border:1px solid #3a332a;border-radius:14px;padding:4px}
+#sections button{min-height:42px;border:0;border-radius:10px;background:none;color:#bdb4a4;font:700 19px "Cormorant Garamond",serif;cursor:pointer}
+#sections button[aria-selected=true]{background:linear-gradient(180deg,#e6c97c,#b8903f);color:#0b0a09}
+#modes button[hidden]{display:none}
+#secdesc{color:var(--mute);font-size:14px;margin:8px 0 0}
+.ctl{display:none;flex-direction:column;gap:8px;margin-top:10px}
+body.m-explore #exbar,body.m-keys #kybar,body.m-build #bdbar,body.m-ear #earbar,body.m-read #rdbar{display:flex}
+</style>
+<div class="wrap">
+<header>
+  <div class="brand">
+    <h1><span class="logo">Piano</span><span class="badge">Master</span></h1>
+    <p class="sub">Notes, chords and scales on the keys. It drills what you miss most. Progress stays in this browser.</p>
+    <div id="sections" role="tablist"><button role="tab" data-sec="practice">Practice</button><button role="tab" data-sec="learn">Learn</button><button role="tab" data-sec="me">Progress</button></div>
+  </div>
+  <div class="seg" id="modes" role="group" aria-label="Mode">
+    <button data-mode="name" data-sec="practice">Name it</button>
+    <button data-mode="find" data-sec="practice">Find it</button>
+    <button data-mode="build" data-sec="practice">Build it</button>
+    <button data-mode="read" data-sec="practice">Read it</button>
+    <button data-mode="ear" data-sec="practice">Ear</button>
+    <button data-mode="explore" data-sec="learn">Chords &amp; scales</button>
+    <button data-mode="keys" data-sec="learn">Keys</button>
+    <button data-mode="progress" data-sec="me">My progress</button>
+  </div>
+  <p id="secdesc"></p>
+  <div class="ctl" id="exbar">
+    <div class="seg"><select id="exroot" aria-label="Root note"></select><select id="extype" aria-label="Chord or scale"></select><button class="btn primary" id="explay">▶ Play</button></div>
+    <div class="seg" id="exinv" role="group" aria-label="Inversion"></div>
+    <div class="seg" id="exlab" role="group" aria-label="Key labels"></div>
+  </div>
+  <div class="ctl" id="kybar">
+    <div class="seg"><select id="kyroot" aria-label="Key"></select><span class="seg" id="kyq" role="group" aria-label="Major or minor"><button data-v="maj">Major</button><button data-v="min">Minor</button></span><button class="btn" id="kyscale">▶ Scale</button></div>
+    <div class="seg" id="kyprog" role="group" aria-label="Progressions"></div>
+  </div>
+  <div class="ctl" id="bdbar"><div class="seg"><button class="btn primary" id="bdcheck">Check</button><button class="btn" id="bdclear">Clear</button><button class="btn" id="bdskip">Skip</button></div></div>
+  <div class="ctl" id="earbar">
+    <div class="seg" id="earlvl" role="group" aria-label="Level"><button data-v="1">Level 1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div>
+    <div class="seg"><button class="btn primary" id="earnew">▶ New chord</button><button class="btn" id="earagain">Play again</button><button class="btn" id="earbroken">Play it broken</button></div>
+  </div>
+  <div class="ctl" id="rdbar"><div class="seg" id="rdclef" role="group" aria-label="Clef"><button data-v="t">Treble</button><button data-v="b">Bass</button><button data-v="both">Both</button></div></div>
+</header>
+
+<style>
+.bar{position:sticky;top:0;z-index:3;background:var(--bg);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:12px 0 10px;border-bottom:1px solid var(--line);margin-top:10px}
+#qbox{flex:1 1 220px}
+#q small{display:block;color:var(--mute);font-size:14px}
+#q span{font:700 clamp(24px,5vw,32px)/1.15 "Cormorant Garamond",serif}
+#q .big{font-size:1.35em;color:var(--gold);padding:0 2px}
+#stats{color:var(--mute);font-size:15px;font-variant-numeric:tabular-nums}
+#staff{flex:none;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:2px 8px}
+#staff[hidden]{display:none}#staff svg{display:block}
+#staff line{stroke:var(--ink);stroke-width:1}#staff .clef,#staff .ac{fill:var(--ink);font-family:"Noto Music","Apple Symbols","Segoe UI Symbol",serif}
+#staff .nh{fill:var(--ink)}#staff .nh.ok{fill:var(--ok)}#staff .nh.bad{fill:var(--bad)}
+#kbwrap{margin:16px 0 8px;padding:10px 10px 0;border-radius:14px 14px 6px 6px;background:linear-gradient(180deg,#1e1c1a,#050505);box-shadow:0 10px 24px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.08)}
+body.m-progress #kbwrap{display:none}
+#kb{display:block;width:100%;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#kb .felt{fill:var(--felt)}
+#kb .wk{fill:url(#ivory);stroke:#5a524a;stroke-width:1;cursor:pointer}
+#kb .bk{fill:url(#ebony);cursor:pointer}
+#kb .wk.q,#kb .bk.q,#kb .wk.r,#kb .bk.r{fill:#9c1f26}
+#kb .wk.ok,#kb .bk.ok{fill:#2c8150}#kb .wk.bad,#kb .bk.bad{fill:#c03a30}
+#kb .wk.hi,#kb .bk.hi{fill:#9c7a2e}#kb .wk.sel,#kb .bk.sel{fill:#2f5f9e}
+#kb .wk.miss,#kb .bk.miss{fill:#e8c66e}
+#kb .wk.down,#kb .bk.down{filter:brightness(.82)}
+#kb text{pointer-events:none;font:700 13px "Source Sans 3",sans-serif;fill:#fff}
+#kb text.c{fill:#8a8075;font-weight:600;font-size:11px}#kb text.dk{fill:#1a140c}
+#kb .mc{fill:#9c7a2e;pointer-events:none}
+#fb{min-height:26px;font-weight:600;margin:6px 0}
+#fb.ok{color:var(--ok)}#fb.bad{color:var(--bad)}
+#keys,#earbtns{display:none;gap:6px;padding:8px 0}
+body.m-name #keys{display:grid}body.m-ear #earbtns{display:grid}
+#keys.k12{grid-template-columns:repeat(6,minmax(0,1fr))}#keys.k7{grid-template-columns:repeat(7,minmax(0,1fr))}
+#keys button,#earbtns button{min-height:54px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:700 22px "Cormorant Garamond",serif;cursor:pointer;line-height:1.05;box-shadow:0 2px 0 var(--line)}
+#keys button small,#earbtns button small{display:block;font:500 12px "Source Sans 3",sans-serif;color:var(--mute)}
+#earbtns{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+#keys button.right,#earbtns button.right{background:var(--ok);border-color:var(--ok);color:#fff}
+#keys button.wrong,#earbtns button.wrong{background:var(--bad);border-color:var(--bad);color:#fff}
+#keys button.right small,#keys button.wrong small,#earbtns button.right small,#earbtns button.wrong small{color:#fff}
+@media(max-width:600px){
+  #modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}#modes button{padding:0 6px}
+  #keys.k12{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #keys,#earbtns{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:8px 0 calc(8px + env(safe-area-inset-bottom));z-index:3}
+}
+</style>
+<div class="bar">
+  <div id="qbox"><div id="q" aria-live="polite"></div><div id="stats"></div></div>
+  <div id="staff" hidden></div>
+</div>
+<div id="kbwrap"><svg id="kb" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Piano keyboard"></svg></div>
+<div id="fb" aria-live="polite"></div>
+<div id="keys" class="k7"></div>
+<div id="earbtns" role="group" aria-label="Chord types"></div>
+
+<style>
+#info{display:none;margin:4px 0 10px}body.m-explore #info,body.m-keys #info{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0}
+.card h3{font:700 24px "Cormorant Garamond",serif;margin:0 0 6px}
+.tones{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.tones span{min-width:52px;text-align:center;border:1.5px solid var(--line);border-radius:12px;padding:4px 8px;font:700 22px/1.1 "Cormorant Garamond",serif;background:var(--bg)}
+.tones span small{display:block;font:600 12px "Source Sans 3",sans-serif;color:var(--mute)}
+.tones span.root{border-color:#9c1f26}
+.steps{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.steps span{min-width:36px;text-align:center;font-weight:700;border-radius:8px;padding:3px 8px;border:1.5px solid var(--line)}
+.steps .W{background:var(--act);color:var(--actink);border-color:var(--act)}.steps .X{background:var(--gold);color:#fff;border-color:var(--gold)}
+table.fg{border-collapse:collapse;margin:6px 0;font-variant-numeric:tabular-nums}
+.fg th{text-align:left;color:var(--mute);font-weight:600;font-size:14px;padding:3px 12px 3px 0}
+.fg td{text-align:center;font-weight:700;padding:3px 7px;border-left:1px solid var(--line)}
+.fg tr:first-child td{font:700 17px "Cormorant Garamond",serif}
+.dia{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin:8px 0}
+.dia button{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:6px 4px;cursor:pointer;min-height:72px;line-height:1.1}
+.dia button i{display:block;font:italic 600 15px "Cormorant Garamond",serif;color:var(--gold)}
+.dia button b{display:block;font:700 24px "Cormorant Garamond",serif}
+.dia button small{display:block;font-size:12px;color:var(--mute)}
+.dia button[aria-pressed=true]{background:var(--act);border-color:var(--act);color:var(--actink)}
+.dia button[aria-pressed=true] small,.dia button[aria-pressed=true] i{color:var(--actink)}
+#prog{display:none}body.m-progress #prog{display:block}
+.pgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:8px 0}
+.pgrid span{border-radius:12px;padding:8px 2px;text-align:center;font:700 22px "Cormorant Garamond",serif;color:#fff;background:#8a8075}
+.pgrid span small{display:block;font:600 12px "Source Sans 3",sans-serif;opacity:.9}
+.pgrid .ok{background:var(--ok)}.pgrid .mid{background:#b0821b}.pgrid .bad{background:var(--bad)}
+.brow{display:grid;grid-template-columns:7em minmax(0,1fr) 3.5em;gap:8px;align-items:center;margin:5px 0;font-size:15px}
+.brow i{display:block;height:10px;border-radius:5px;background:var(--line);overflow:hidden}.brow i b{display:block;height:100%;background:var(--gold)}
+.brow em{font-style:normal;text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+</style>
+<div id="info"></div>
+<div id="prog"></div>
+
+<style>
+details{margin:22px 0 40px;border-top:1px solid var(--line);padding-top:10px}
+summary{font:700 24px "Cormorant Garamond",serif;cursor:pointer;min-height:44px;display:flex;align-items:center}
+.row{display:grid;grid-template-columns:9em minmax(0,1fr);gap:8px 12px;align-items:center;padding:8px 0}
+.row>span{color:var(--mute);font-size:15px}
+textarea{display:block;width:100%;margin-top:8px;font:14px/1.4 "Source Sans 3",sans-serif;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.btn.warn{border-color:var(--bad);color:var(--bad)}
+@media(max-width:600px){.row{grid-template-columns:1fr}}
+</style>
+<details id="set">
+  <summary>Settings</summary>
+  <div class="row"><span>Sound</span><div class="seg"><button class="chip" id="snd">Sound on</button></div></div>
+  <div class="row"><span>Spelling</span><div class="seg" id="acc"><button data-v="sharp">Sharps ♯</button><button data-v="flat">Flats ♭</button></div></div>
+  <div class="row"><span>Notes (Name, Find, Read)</span><div class="seg" id="nat"><button data-v="1">White keys only</button><button data-v="0">All 12</button></div></div>
+  <div class="row"><span>Keyboard (Name, Find)</span><div class="seg" id="oct"><button data-v="1">1 octave</button><button data-v="2">2 octaves</button></div></div>
+  <div class="row"><span>Key labels</span><div class="seg"><button class="chip" id="clab">Label every C</button></div></div>
+  <div class="row"><span>Build it uses</span><div class="seg" id="btypes"></div></div>
+  <div class="row"><span>Backup</span><div>
+    <div class="seg"><button class="btn" id="bcopy">Copy my progress</button><button class="btn" id="brest">Restore from backup</button></div>
+    <textarea id="btext" rows="3" placeholder="Paste a backup here, then tap Restore" aria-label="Backup text"></textarea>
+    <div id="bmsg" class="note" aria-live="polite"></div></div></div>
+  <div class="row"><span>Progress</span><div><button class="btn warn" id="reset">Reset my progress</button><div id="rmsg" class="note"></div></div></div>
+  <p class="note">Name it: a key lights up, you pick its name. Find it: you get a name, you tap any key with it. Build it: tap every note of a chord or scale, in any octave, then Check. Read it: a note shows on the staff, you tap the exact key (middle C has a gold dot). Ear: hear a chord, pick its type. Chords &amp; scales shows any chord with its inversions and fingering, and any scale with its whole and half steps. Keys shows the seven chords in every key and plays common progressions. Slow or wrong answers come back more often. On a keyboard, press A–G to answer in Name it and Enter to check in Build it.</p>
+  <p class="note">Piano Master version 1 (Dec 14). A companion to Fretboard Master.</p>
+</details>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const SH=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'],FL=['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+const NAT=[0,2,4,5,7,9,11],LET='CDEFGAB',LPC=[0,2,4,5,7,9,11];
+const RMAJ=['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],RMIN=['C','C♯','D','E♭','E','F','F♯','G','G♯','A','B♭','B'];
+const TYPES=[
+ {id:'maj',sh:'Major',n:'major chord',k:'c',sf:'',iv:[0,4,7],d:['1','3','5']},
+ {id:'min',sh:'Minor',n:'minor chord',k:'c',m:1,sf:'m',iv:[0,3,7],d:['1','♭3','5']},
+ {id:'dim',sh:'Diminished',n:'diminished chord',k:'c',m:1,sf:'°',iv:[0,3,6],d:['1','♭3','♭5']},
+ {id:'aug',sh:'Augmented',n:'augmented chord',k:'c',sf:'+',iv:[0,4,8],d:['1','3','♯5']},
+ {id:'sus2',sh:'sus2',n:'sus2 chord',k:'c',sf:'sus2',iv:[0,2,7],d:['1','2','5']},
+ {id:'sus4',sh:'sus4',n:'sus4 chord',k:'c',sf:'sus4',iv:[0,5,7],d:['1','4','5']},
+ {id:'7',sh:'Dominant 7',n:'dominant 7 chord',k:'c',sf:'7',iv:[0,4,7,10],d:['1','3','5','♭7']},
+ {id:'maj7',sh:'Major 7',n:'major 7 chord',k:'c',sf:'maj7',iv:[0,4,7,11],d:['1','3','5','7']},
+ {id:'m7',sh:'Minor 7',n:'minor 7 chord',k:'c',m:1,sf:'m7',iv:[0,3,7,10],d:['1','♭3','5','♭7']},
+ {id:'m7b5',sh:'Half-dim 7',n:'minor 7♭5 chord',k:'c',m:1,sf:'m7♭5',iv:[0,3,6,10],d:['1','♭3','♭5','♭7']},
+ {id:'dim7',sh:'Diminished 7',n:'diminished 7 chord',k:'c',m:1,sf:'°7',iv:[0,3,6,9],d:['1','♭3','♭5','♭♭7']},
+ {id:'6',sh:'6',n:'6 chord',k:'c',sf:'6',iv:[0,4,7,9],d:['1','3','5','6']},
+ {id:'m6',sh:'Minor 6',n:'minor 6 chord',k:'c',m:1,sf:'m6',iv:[0,3,7,9],d:['1','♭3','5','6']},
+ {id:'ion',sh:'Major scale',n:'major scale',k:'s',iv:[0,2,4,5,7,9,11],d:['1','2','3','4','5','6','7']},
+ {id:'aeo',sh:'Natural minor',n:'natural minor scale',k:'s',m:1,iv:[0,2,3,5,7,8,10],d:['1','2','♭3','4','5','♭6','♭7']},
+ {id:'hm',sh:'Harmonic minor',n:'harmonic minor scale',k:'s',m:1,iv:[0,2,3,5,7,8,11],d:['1','2','♭3','4','5','♭6','7']},
+ {id:'mm',sh:'Melodic minor',n:'melodic minor scale (ascending)',k:'s',m:1,iv:[0,2,3,5,7,9,11],d:['1','2','♭3','4','5','6','7']},
+ {id:'Mp',sh:'Major pentatonic',n:'major pentatonic',k:'s',iv:[0,2,4,7,9],d:['1','2','3','5','6']},
+ {id:'mp',sh:'Minor pentatonic',n:'minor pentatonic',k:'s',m:1,iv:[0,3,5,7,10],d:['1','♭3','4','5','♭7']},
+ {id:'bl',sh:'Blues',n:'blues scale',k:'s',m:1,iv:[0,3,5,6,7,10],d:['1','♭3','4','♭5','5','♭7']},
+ {id:'dor',sh:'Dorian',n:'Dorian mode',k:'s',m:1,iv:[0,2,3,5,7,9,10],d:['1','2','♭3','4','5','6','♭7']},
+ {id:'phr',sh:'Phrygian',n:'Phrygian mode',k:'s',m:1,iv:[0,1,3,5,7,8,10],d:['1','♭2','♭3','4','5','♭6','♭7']},
+ {id:'lyd',sh:'Lydian',n:'Lydian mode',k:'s',iv:[0,2,4,6,7,9,11],d:['1','2','3','♯4','5','6','7']},
+ {id:'mix',sh:'Mixolydian',n:'Mixolydian mode',k:'s',iv:[0,2,4,5,7,9,10],d:['1','2','3','4','5','6','♭7']},
+ {id:'loc',sh:'Locrian',n:'Locrian mode',k:'s',m:1,iv:[0,1,3,5,6,8,10],d:['1','♭2','♭3','4','♭5','♭6','♭7']}];
+const TT=id=>TYPES.find(t=>t.id===id)||TYPES[0];
+// Standard one-octave major scale fingerings, ascending, by root pitch class: [right hand, left hand]
+const FING={0:[[1,2,3,1,2,3,4,5],[5,4,3,2,1,3,2,1]],7:[[1,2,3,1,2,3,4,5],[5,4,3,2,1,3,2,1]],2:[[1,2,3,1,2,3,4,5],[5,4,3,2,1,3,2,1]],
+ 9:[[1,2,3,1,2,3,4,5],[5,4,3,2,1,3,2,1]],4:[[1,2,3,1,2,3,4,5],[5,4,3,2,1,3,2,1]],11:[[1,2,3,1,2,3,4,5],[4,3,2,1,4,3,2,1]],
+ 5:[[1,2,3,4,1,2,3,4],[5,4,3,2,1,3,2,1]],10:[[4,1,2,3,1,2,3,4],[3,2,1,4,3,2,1,3]],3:[[3,1,2,3,4,1,2,3],[3,2,1,4,3,2,1,3]],
+ 8:[[3,4,1,2,3,1,2,3],[3,2,1,4,3,2,1,3]],1:[[2,3,1,2,3,4,1,2],[3,2,1,4,3,2,1,3]],6:[[2,3,4,1,2,3,1,2],[4,3,2,1,3,2,1,4]]};
+// Common triad fingerings by inversion, low note to high
+const TRI_RH=[[1,3,5],[1,2,5],[1,3,5]],TRI_LH=[[5,3,1],[5,3,1],[5,2,1]];
+const EAR={1:['maj','min'],2:['maj','min','dim','aug'],3:['maj','min','7','maj7','m7'],4:['maj','min','dim','aug','sus2','sus4','7','maj7','m7','m7b5','dim7']};
+const BUILDABLE=['maj','min','dim','aug','sus2','sus4','7','maj7','m7','m7b5','dim7','ion','aeo','hm','Mp','mp'];
+const MODES={practice:['name','find','build','read','ear'],learn:['explore','keys'],me:['progress']};
+const DESC={name:'A key lights up. Pick its name.',find:'You get a note. Tap any key with that name.',build:'Tap every note of the chord or scale, in any octave, then Check.',
+ read:'A note shows on the staff. Tap the exact key. Middle C has a gold dot.',ear:'Listen to a chord and pick its type. Level up as it gets easy.',
+ explore:'Any chord with its inversions and fingering, any scale with its steps. Tap a key to hear it.',keys:'The seven chords in any key. Tap one to see and hear it, or play a progression.',
+ progress:'What is solid and what needs work, across every drill.'};
+
+const rootName=(t,pc)=>(t.m?RMIN:RMAJ)[pc];
+function spell(t,rpc){const rl=LET.indexOf(rootName(t,rpc)[0]);
+  return t.iv.map((iv,i)=>{const num=parseInt(t.d[i].replace(/[♭♯]/g,'')),L=(rl+num-1)%7,df=((rpc+iv)%12-LPC[L]+12)%12;
+    return LET[L]+({0:'',1:'♯',2:'♯♯',11:'♭',10:'♭♭'}[df]||'')})}
+
+let S=Object.assign({sec:'practice',mode:'name',sound:true,acc:'sharp',nat:true,oct:innerWidth<600?1:2,clab:true,clef:'t',earL:1,
+  bt:['maj','min','ion','aeo'],ex:{root:0,type:'maj',inv:0,lab:'note'},ky:{root:0,q:'maj'}},load('pm-set')||{});
+S.ex=Object.assign({root:0,type:'maj',inv:0,lab:'note'},S.ex||{});S.ky=Object.assign({root:0,q:'maj'},S.ky||{});
+if(!Object.values(MODES).flat().includes(S.mode))S.mode='name';
+if(!Array.isArray(S.bt)||!S.bt.some(x=>BUILDABLE.includes(x)))S.bt=['maj','min','ion','aeo'];
+let ST=load('pm-stats')||{};
+const saveSet=()=>save('pm-set',S);
+const nm=pc=>(S.acc==='flat'?FL:SH)[((pc%12)+12)%12];
+const oname=m=>nm(m)+(Math.floor(m/12)-1);
+const spd=t=>t<=1500?1:t>=6000?0:1-(t-1500)/4500;
+const mastery=st=>st?(st.ok/st.n)*(0.3+0.7*spd(st.t)):null;
+const weight=st=>st?0.4+4*(1-st.ok/st.n)+1.6*(1-spd(st.t)):3;
+function wpick(items,kf){const w=items.map(x=>weight(ST[kf(x)]));let r=Math.random()*w.reduce((a,b)=>a+b,0);
+  for(let i=0;i<items.length;i++){r-=w[i];if(r<=0)return items[i]}return items[items.length-1]}
+const sess={ok:0,n:0,streak:0,best:0,t:0};
+function record(k,ok,ms){ms=Math.min(ms,10000);const st=ST[k]||{n:0,ok:0,t:0};st.n++;if(ok)st.ok++;st.t=st.n===1?ms:st.t*.7+ms*.3;ST[k]=st;save('pm-stats',ST);
+  sess.n++;sess.t+=ms;if(ok){sess.ok++;sess.streak++;sess.best=Math.max(sess.best,sess.streak)}else sess.streak=0}
+const sessLine=()=>`${sess.ok}/${sess.n} right · streak ${sess.streak} (best ${sess.best})`+(sess.n?` · avg ${(sess.t/sess.n/1000).toFixed(1)}s`:'');
+const fb=(ok,t)=>{$('fb').textContent=t;$('fb').className=ok==null?'':ok?'ok':'bad'};
+
+/* ---- Sound: a soft piano-like tone from three partials with a falling filter ---- */
+let ac=null;
+function audioOn(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return true}catch(e){return false}}
+function tone(m,delay,dur,g){
+  if(!S.sound||!audioOn())return;
+  try{const t=ac.currentTime+(delay||0),f=440*2**((m-69)/12),D=dur||1.8,G=g||.2,out=ac.createGain(),lp=ac.createBiquadFilter();
+    out.gain.setValueAtTime(.0001,t);out.gain.exponentialRampToValueAtTime(G,t+.006);out.gain.exponentialRampToValueAtTime(G*.3,t+.35);out.gain.exponentialRampToValueAtTime(.0001,t+D);
+    lp.type='lowpass';lp.frequency.setValueAtTime(Math.min(9000,f*9),t);lp.frequency.exponentialRampToValueAtTime(Math.max(400,f*2),t+D);
+    lp.connect(out);out.connect(ac.destination);
+    [[1,'triangle',1],[2,'sine',.4],[3,'sine',.15],[4,'sine',.06]].forEach(([h,ty,a])=>{const o=ac.createOscillator(),og=ac.createGain();o.type=ty;o.frequency.value=f*h;o.detune.value=h>1?2:0;og.gain.value=a;o.connect(og);og.connect(lp);o.start(t);o.stop(t+D+.05)})}catch(e){}
+}
+const chord=(ms,roll)=>ms.forEach((m,i)=>tone(m,i*(roll||.012),2.2,.16));
+const run=(ms,gap)=>ms.forEach((m,i)=>tone(m,i*(gap||.3),1.2,.2));
+
+/* ---- Keyboard ---- */
+const KB={lo:60,hi:71,marks:{},tap:null,mid:false};let lastW=0;
+function kbDraw(){
+  const svg=$('kb'),W=svg.clientWidth;lastW=W;if(W<60)return;
+  const ws=[];for(let m=KB.lo;m<=KB.hi;m++)if(NAT.includes(m%12))ws.push(m);
+  const ww=W/ws.length,H=Math.round(Math.max(140,Math.min(230,ww*4.6))),bw=ww*.58,bh=H*.62,F=6,pos={};
+  ws.forEach((m,i)=>pos[m]=i*ww);
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.height=H+'px';
+  let h=`<defs><linearGradient id="ivory" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3ede0"/><stop offset=".85" stop-color="#fffdf7"/><stop offset="1" stop-color="#e6dfd0"/></linearGradient>
+<linearGradient id="ebony" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a2725"/><stop offset=".5" stop-color="#121110"/><stop offset="1" stop-color="#050505"/></linearGradient></defs>`,b='';
+  ws.forEach((m,i)=>{const mk=KB.marks[m],x=i*ww;
+    h+=`<rect class="wk ${mk?mk.c:''}" data-m="${m}" x="${x+.5}" y="${F}" width="${ww-1}" height="${H-F}" rx="4"/>`;
+    const lab=mk&&mk.l!=null?mk.l:(S.clab&&m%12===0?'C'+(Math.floor(m/12)-1):'');
+    if(lab!=='')h+=`<text class="${mk&&mk.l!=null?(mk.c==='miss'||!mk.c?'dk':''):'c'}" x="${x+ww/2}" y="${H-12}" text-anchor="middle"${ww<30?' font-size="11"':''}>${lab}</text>`;
+    if(m===60&&KB.mid)h+=`<circle class="mc" cx="${x+ww/2}" cy="${H-34}" r="4"/>`});
+  for(let m=KB.lo;m<=KB.hi;m++){if(NAT.includes(m%12)||pos[m-1]==null)continue;
+    const x=pos[m-1]+ww-bw/2,mk=KB.marks[m];
+    b+=`<rect class="bk ${mk?mk.c:''}" data-m="${m}" x="${x}" y="${F}" width="${bw}" height="${bh}" rx="3"/>`;
+    if(mk&&mk.l!=null&&mk.l!=='')b+=`<text class="${mk.c==='miss'?'dk':''}" x="${x+bw/2}" y="${bh-8}" text-anchor="middle" font-size="${bw<20?10:12}">${mk.l}</text>`}
+  svg.innerHTML=h+b+`<rect class="felt" x="0" y="0" width="${W}" height="${F}"/>`;
+}
+$('kb').addEventListener('pointerdown',e=>{const r=e.target.closest('[data-m]');if(!r)return;r.classList.add('down');setTimeout(()=>r.classList.remove('down'),160);
+  const m=+r.dataset.m;if(KB.tap)KB.tap(m);else tone(m)});
+const rangeAround=ms=>{const lo=Math.floor(Math.min(...ms)/12)*12,hi=Math.max(lo+23,Math.floor(Math.max(...ms)/12)*12+11);return [lo,hi]};
+
+/* ---- Staff ---- */
+function staffDraw(m,clef,name,cls){
+  const box=$('staff');box.hidden=false;
+  const sp=10,acc=(name.match(/♯/g)||[]).length-(name.match(/♭/g)||[]).length,di=(Math.floor((m-acc)/12)-1)*7+LET.indexOf(name[0]);
+  const base=clef==='t'?30:18,Tt=32,Tb=Tt+4*sp,W=140,H=Tb+34,y=k=>Tb-(k-base)*sp/2,x=96;
+  let s='';for(let i=0;i<5;i++)s+=`<line x1="2" x2="${W-2}" y1="${Tt+i*sp}" y2="${Tt+i*sp}"/>`;
+  s+=`<text class="clef" id="clf">${clef==='t'?'\u{1D11E}':'\u{1D122}'}</text>`;
+  for(let k=base-2;k>=di;k-=2)s+=`<line x1="${x-12}" x2="${x+12}" y1="${y(k)}" y2="${y(k)}"/>`;
+  for(let k=base+10;k<=di;k+=2)s+=`<line x1="${x-12}" x2="${x+12}" y1="${y(k)}" y2="${y(k)}"/>`;
+  s+=`<ellipse class="nh ${cls||''}" cx="${x}" cy="${y(di)}" rx="${sp*.68}" ry="${sp*.5}" transform="rotate(-20 ${x} ${y(di)})"/>`;
+  if(acc)s+=`<text class="ac" x="${x-sp*1.3}" y="${y(di)+sp*.55}" text-anchor="end" font-size="${sp*2}">${acc>0?'♯':'♭'}</text>`;
+  box.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Note on the ${clef==='t'?'treble':'bass'} clef">${s}</svg>`;
+  const el=box.querySelector('#clf');try{const bb=el.getBBox();if(bb.height){const top=clef==='t'?Tt-1.6*sp:Tt-.1*sp,ht=clef==='t'?7.4*sp:3.2*sp,k=ht/bb.height;
+    el.setAttribute('transform',`translate(${6-bb.x*k},${top-bb.y*k}) scale(${k})`)}}catch(e){}
+}
+
+/* ---- Practice: Name it ---- */
+let Q=null,lock=false,t0=0,timer=0,PT=[];
+const octRange=()=>S.oct===2?[48,71]:[60,71];
+function nameNext(){
+  clearTimeout(timer);lock=false;const [lo,hi]=octRange();let items=[];
+  for(let m=lo;m<=hi;m++)if(!S.nat||NAT.includes(m%12))items.push(m);
+  if(Q&&Q.m!=null&&items.length>1)items=items.filter(m=>m!==Q.m);
+  const m=wpick(items,m=>'n:'+m%12);Q={m};
+  Object.assign(KB,{lo,hi,marks:{[m]:{c:'q',l:'?'}},tap:x=>tone(x)});
+  $('q').innerHTML=`<small>Name this key</small><span>What note is the red key?</span>`;$('stats').textContent=sessLine();
+  fb(null,'');renderKeys();kbDraw();t0=performance.now();
+}
+function renderKeys(){
+  const list=S.nat?NAT:[...Array(12).keys()];$('keys').className=S.nat?'k7':'k12';
+  $('keys').innerHTML=list.map(pc=>`<button data-pc="${pc}">${nm(pc)}${NAT.includes(pc)?'':`<small>${(S.acc==='flat'?SH:FL)[pc]}</small>`}</button>`).join('');
+}
+function answerName(pc,btn){
+  if(lock||S.mode!=='name'||!Q)return;lock=true;
+  const ms=performance.now()-t0,tp=Q.m%12,ok=pc===tp;record('n:'+tp,ok,ms);tone(Q.m);
+  KB.marks={[Q.m]:{c:ok?'ok':'bad',l:nm(tp)}};kbDraw();
+  if(btn)btn.classList.add(ok?'right':'wrong');if(!ok){const rb=document.querySelector(`#keys button[data-pc="${tp}"]`);if(rb)rb.classList.add('right')}
+  fb(ok,ok?`Yes, ${nm(tp)}. ${(ms/1000).toFixed(1)}s`:`That's ${nm(tp)}, not ${nm(pc)}.`);$('stats').textContent=sessLine();
+  timer=setTimeout(nameNext,ok?700:1700);
+}
+$('keys').addEventListener('click',e=>{const b=e.target.closest('button');if(b)answerName(+b.dataset.pc,b)});
+
+/* ---- Find it ---- */
+function findNext(){
+  clearTimeout(timer);lock=false;const [lo,hi]=octRange();let items=S.nat?[...NAT]:[...Array(12).keys()];
+  if(Q&&Q.pc!=null&&items.length>1)items=items.filter(p=>p!==Q.pc);
+  const pc=wpick(items,p=>'f:'+p);Q={pc};
+  Object.assign(KB,{lo,hi,marks:{},tap:findTap});
+  $('q').innerHTML=`<small>Find this note · any octave</small><span>Tap <b class="big">${nm(pc)}</b></span>`;$('stats').textContent=sessLine();
+  fb(null,'');kbDraw();t0=performance.now();
+}
+function findTap(m){
+  if(lock)return;lock=true;const ms=performance.now()-t0,ok=m%12===Q.pc;record('f:'+Q.pc,ok,ms);tone(m);
+  KB.marks={[m]:{c:ok?'ok':'bad',l:nm(m)}};
+  if(!ok)for(let k=KB.lo;k<=KB.hi;k++)if(k%12===Q.pc)KB.marks[k]={c:'ok',l:nm(k)};
+  kbDraw();fb(ok,ok?`Yes. ${(ms/1000).toFixed(1)}s`:`That's ${nm(m)}. ${nm(Q.pc)} is green.`);$('stats').textContent=sessLine();
+  timer=setTimeout(findNext,ok?700:1900);
+}
+
+/* ---- Build it ---- */
+function buildNext(){
+  clearTimeout(timer);const items=[];for(const id of S.bt)if(BUILDABLE.includes(id))for(let r=0;r<12;r++)items.push({id,r});
+  let pool=items;if(Q&&Q.t&&pool.length>1)pool=pool.filter(x=>!(x.id===Q.t.id&&x.r===Q.r));
+  const it=wpick(pool,x=>'b:'+x.id+':'+x.r),t=TT(it.id);Q={t,r:it.r,sel:new Set(),done:false};
+  Object.assign(KB,{lo:60,hi:83,marks:{},tap:buildTap});
+  $('q').innerHTML=`<small>Build it · ${t.k==='c'?'chord':'scale'}</small><span>${rootName(t,it.r)} ${t.n}</span>`;
+  $('stats').textContent=`Tap every note, then Check. Any octave works. ${sessLine()}`;
+  $('bdcheck').textContent='Check';fb(null,'');kbDraw();t0=performance.now();
+}
+function buildTap(m){
+  if(!Q||Q.done){tone(m);return}
+  if(Q.sel.has(m))Q.sel.delete(m);else{Q.sel.add(m);tone(m)}
+  KB.marks={};Q.sel.forEach(k=>KB.marks[k]={c:'sel',l:nm(k)});kbDraw();
+}
+function buildCheck(){
+  if(!Q||!Q.t)return;if(Q.done){buildNext();return}
+  if(!Q.sel.size){fb(false,'Tap the keys first.');return}
+  const t=Q.t,r=Q.r,names=spell(t,r),want=t.iv.map(i=>(r+i)%12),got=new Set([...Q.sel].map(m=>m%12));
+  const ok=got.size===want.length&&want.every(p=>got.has(p)),ms=performance.now()-t0;
+  record('b:'+t.id+':'+r,ok,ms);Q.done=true;
+  const nameOf=pc=>names[want.indexOf(pc)]||nm(pc);KB.marks={};
+  Q.sel.forEach(m=>KB.marks[m]={c:want.includes(m%12)?'ok':'bad',l:want.includes(m%12)?nameOf(m%12):nm(m)});
+  const base=60+r,ms2=t.iv.map(i=>base+i);
+  ms2.forEach((m,i)=>{if(!got.has(m%12)){let k=m;while(k>KB.hi)k-=12;KB.marks[k]={c:'miss',l:names[i]}}});
+  kbDraw();
+  fb(ok,ok?`Yes: ${names.join(' ')}`:`Not quite. ${rootName(t,r)} ${t.n} is ${names.join(' ')}. Missing notes are gold.`);
+  t.k==='c'?chord(ms2):run([...ms2,base+12],.22);
+  $('bdcheck').textContent='Next';$('stats').textContent=sessLine();
+}
+$('bdcheck').addEventListener('click',buildCheck);
+$('bdclear').addEventListener('click',()=>{if(!Q||Q.done)return;Q.sel.clear();KB.marks={};kbDraw();fb(null,'')});
+$('bdskip').addEventListener('click',buildNext);
+
+/* ---- Read it ---- */
+function readNext(){
+  clearTimeout(timer);lock=false;const clef=S.clef==='both'?(Math.random()<.5?'t':'b'):S.clef;
+  const [plo,phi]=clef==='t'?[60,81]:[40,60];let items=[];
+  for(let m=plo;m<=phi;m++)if(!S.nat||NAT.includes(m%12))items.push(m);
+  if(Q&&Q.m!=null&&items.length>1)items=items.filter(m=>m!==Q.m);
+  const m=wpick(items,m=>'r:'+m);Q={m,clef,name:nm(m)};
+  Object.assign(KB,{lo:clef==='t'?60:36,hi:clef==='t'?83:60,marks:{},tap:readTap,mid:true});
+  $('q').innerHTML=`<small>Read this note · ${clef==='t'?'treble':'bass'} clef</small><span>Tap the exact key</span>`;$('stats').textContent=sessLine();
+  staffDraw(m,clef,Q.name);fb(null,'');kbDraw();t0=performance.now();
+}
+function readTap(m){
+  if(lock)return;lock=true;const ms=performance.now()-t0,ok=m===Q.m;record('r:'+Q.m,ok,ms);tone(m);
+  KB.marks={[m]:{c:ok?'ok':'bad',l:nm(m)}};if(!ok)KB.marks[Q.m]={c:'ok',l:nm(Q.m)};kbDraw();
+  staffDraw(Q.m,Q.clef,Q.name,ok?'ok':'bad');
+  const same=!ok&&m%12===Q.m%12;
+  fb(ok,ok?`Yes, ${oname(Q.m)}. ${(ms/1000).toFixed(1)}s`:same?`Right note, wrong octave. It's ${oname(Q.m)}, the green key.`:`That's ${oname(m)}. The note is ${oname(Q.m)}, the green key.`);
+  $('stats').textContent=sessLine();timer=setTimeout(readNext,ok?800:2200);
+}
+
+/* ---- Ear ---- */
+function earNext(){
+  clearTimeout(timer);const ids=EAR[S.earL]||EAR[1];let pool=ids;if(Q&&Q.id&&pool.length>2&&Math.random()<.6)pool=pool.filter(i=>i!==Q.id);
+  const id=wpick(pool,i=>'e:'+i),r=Math.floor(Math.random()*12),base=52+((r-4+12)%12);
+  Q={id,r,ms:TT(id).iv.map(i=>base+i),done:false};
+  Object.assign(KB,{lo:48,hi:71,marks:{},tap:x=>tone(x)});
+  $('q').innerHTML=`<small>Ear · level ${S.earL}</small><span>What kind of chord is this?</span>`;$('stats').textContent=sessLine();
+  $('earbtns').innerHTML=ids.map(i=>{const t=TT(i);return `<button data-id="${i}">${t.sh}<small>${t.d.join(' ')}</small></button>`}).join('');
+  fb(null,'');kbDraw();chord(Q.ms,.02);t0=performance.now();
+}
+function earAns(id,btn){
+  if(!Q||Q.done||S.mode!=='ear')return;Q.done=true;const ok=id===Q.id,t=TT(Q.id);record('e:'+Q.id,ok,performance.now()-t0);
+  btn.classList.add(ok?'right':'wrong');if(!ok){const rb=document.querySelector(`#earbtns button[data-id="${Q.id}"]`);if(rb)rb.classList.add('right')}
+  const names=spell(t,Q.r);KB.marks={};Q.ms.forEach((m,i)=>KB.marks[m]={c:i?'hi':'r',l:names[i]});kbDraw();
+  fb(ok,`${ok?'Yes':'It was'} ${rootName(t,Q.r)}${t.sf} (${t.sh.toLowerCase()}): ${names.join(' ')}. Tap New chord.`);$('stats').textContent=sessLine();
+}
+$('earbtns').addEventListener('click',e=>{const b=e.target.closest('button');if(b)earAns(b.dataset.id,b)});
+$('earnew').addEventListener('click',earNext);
+$('earagain').addEventListener('click',()=>{if(Q&&Q.ms)chord(Q.ms,.02)});
+$('earbroken').addEventListener('click',()=>{if(Q&&Q.ms)run(Q.ms,.38)});
+
+/* ---- Learn: Chords & scales ---- */
+function exVoice(){
+  const t=TT(S.ex.type),r=S.ex.root,base=60+r-(r>=6?12:0);
+  if(t.k==='s')return {t,r,list:[...t.iv.map((iv,i)=>({m:base+iv,i})),{m:base+12,i:0}]};
+  const inv=Math.min(S.ex.inv,t.iv.length-1),list=t.iv.map((iv,i)=>({m:base+iv+(i<inv?12:0),i})).sort((a,b)=>a.m-b.m);
+  return {t,r,inv,list};
+}
+function exFingers(v){
+  if(v.t.k==='s')return v.t.id==='ion'?FING[v.r]:null;
+  if(v.t.iv.length===3)return [TRI_RH[v.inv],TRI_LH[v.inv]];return null;
+}
+const INVN=['Root position','1st inversion','2nd inversion','3rd inversion'];
+function exRender(){
+  const v=exVoice(),t=v.t,r=v.r,names=spell(t,r),fg=exFingers(v);
+  if((S.ex.lab==='rh'||S.ex.lab==='lh')&&!fg)S.ex.lab='note';
+  $('exinv').innerHTML=t.k==='c'?t.iv.map((_,i)=>`<button data-v="${i}" aria-pressed="${i===v.inv}">${['Root','1st','2nd','3rd'][i]}</button>`).join(''):'';
+  $('exinv').style.display=t.k==='c'?'':'none';
+  $('exlab').innerHTML=[['note','Note names'],['deg','Degrees'],...(fg?[['rh','Right hand'],['lh','Left hand']]:[])].map(([k,l])=>`<button data-v="${k}" aria-pressed="${S.ex.lab===k}">${l}</button>`).join('');
+  const [lo,hi]=rangeAround(v.list.map(x=>x.m));KB.lo=lo;KB.hi=hi;KB.marks={};KB.tap=null;KB.mid=false;
+  v.list.forEach((x,j)=>{const lab=S.ex.lab==='deg'?t.d[x.i]:S.ex.lab==='rh'?fg[0][j]:S.ex.lab==='lh'?fg[1][j]:names[x.i];KB.marks[x.m]={c:x.i===0?'r':'hi',l:String(lab)}});
+  kbDraw();
+  $('q').innerHTML=`<small>${t.k==='c'?'Chord':'Scale'}${t.k==='c'?' · '+INVN[v.inv]:''}</small><span>${rootName(t,r)} ${t.n}</span>`;
+  $('stats').textContent=t.k==='c'?`Symbol: ${rootName(t,r)}${t.sf}`:`${names.length} notes`;
+  let h=`<div class="card"><h3>Notes</h3><div class="tones">${names.map((n,i)=>`<span class="${i?'':'root'}">${n}<small>${t.d[i]}</small></span>`).join('')}</div>`;
+  const gaps=t.iv.map((iv,i)=>(i<t.iv.length-1?t.iv[i+1]:12)-iv);
+  if(t.k==='s'){h+=`<p class="note">Steps from the root up to the next root. W is a whole step (2 keys over), H is a half step (the very next key).</p><div class="steps">${gaps.map(g=>`<span class="${g===2?'W':g===1?'H':'X'}">${g===2?'W':g===1?'H':g===3?'W+H':g+' half'}</span>`).join('')}</div>`}
+  else{const bass=v.list[0];h+=`<p class="note">Formula ${t.d.join(' – ')}. Gaps from the root: ${t.iv.slice(1).map((iv,i)=>iv-t.iv[i]).join(' + ')} half steps.${v.inv?` Lowest note: ${names[bass.i]} (the ${t.d[bass.i]}).`:''}</p>`}
+  h+='</div>';
+  if(fg){const ord=v.list.map(x=>names[x.i]);
+    h+=`<div class="card"><h3>Fingering</h3><table class="fg"><tr><th></th>${ord.map(n=>`<td>${n}</td>`).join('')}</tr><tr><th>Right hand</th>${fg[0].map(f=>`<td>${f}</td>`).join('')}</tr><tr><th>Left hand</th>${fg[1].map(f=>`<td>${f}</td>`).join('')}</tr></table>
+    <p class="note">${t.k==='s'?'Standard one-octave fingering, going up. 1 is the thumb, 5 the little finger. Come back down with the same fingers in reverse.':'Common fingering for this triad, low note to high. 1 is the thumb.'}</p></div>`}
+  else if(t.k==='s')h+=`<p class="note">Fingering is shown for major scales and for three-note chords.</p>`;
+  $('info').innerHTML=h;fb(null,'');
+}
+function exPlay(){const v=exVoice(),ms=v.list.map(x=>x.m);if(v.t.k==='c'){chord(ms);setTimeout(()=>run(ms,.3),1100)}else run([...ms,...ms.slice(0,-1).reverse()],.26)}
+function fillSelects(){
+  const rootOpts=sel=>[...Array(12).keys()].map(i=>`<option value="${i}"${i===sel?' selected':''}>${SH[i]===FL[i]?SH[i]:SH[i]+' / '+FL[i]}</option>`).join('');
+  $('exroot').innerHTML=rootOpts(S.ex.root);$('kyroot').innerHTML=rootOpts(S.ky.root);
+  const og=(k,l)=>`<optgroup label="${l}">${TYPES.filter(t=>t.k===k).map(t=>`<option value="${t.id}"${t.id===S.ex.type?' selected':''}>${t.sh}</option>`).join('')}</optgroup>`;
+  $('extype').innerHTML=og('c','Chords')+og('s','Scales');
+}
+$('exroot').addEventListener('change',e=>{S.ex.root=+e.target.value;saveSet();exRender()});
+$('extype').addEventListener('change',e=>{S.ex.type=e.target.value;S.ex.inv=0;saveSet();exRender()});
+$('exinv').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.ex.inv=+b.dataset.v;saveSet();exRender();exPlay()});
+$('exlab').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.ex.lab=b.dataset.v;saveSet();exRender()});
+$('explay').addEventListener('click',exPlay);
+
+/* ---- Learn: Keys ---- */
+const ROM=['I','II','III','IV','V','VI','VII'];
+const PROGS={maj:[['I–V–vi–IV',[0,4,5,3]],['I–IV–V–I',[0,3,4,0]],['ii–V–I',[1,4,0]],['I–vi–IV–V',[0,5,3,4]]],
+  min:[['i–VI–III–VII',[0,5,2,6]],['i–iv–v–i',[0,3,4,0]],['i–iv–V–i',[0,3,'V',0]],['ii°–V–i',[1,'V',0]]]};
+let kySel=-1;
+function kyChords(){
+  const r=S.ky.root,t=TT(S.ky.q==='maj'?'ion':'aeo'),names=spell(t,r),pcs=t.iv.map(i=>(r+i)%12);
+  const out=[0,1,2,3,4,5,6].map(k=>{const p=[k,k+2,k+4].map(j=>pcs[j%7]),n=[k,k+2,k+4].map(j=>names[j%7]);
+    const a=(p[1]-p[0]+12)%12,b=(p[2]-p[0]+12)%12,q=a===4&&b===7?'maj':a===3&&b===7?'min':a===3&&b===6?'dim':'aug';
+    const rn=q==='maj'||q==='aug'?ROM[k]:ROM[k].toLowerCase();
+    return {rn:rn+(q==='dim'?'°':q==='aug'?'+':''),sym:n[0]+TT(q).sf,notes:n,pcs:p}});
+  const hm=spell(TT('hm'),r);
+  out.V={rn:'V',sym:hm[4],notes:[hm[4],hm[6],hm[1]],pcs:[(r+7)%12,(r+11)%12,(r+2)%12],note:'borrowed from harmonic minor'};
+  return {t,names,out};
+}
+const voice=pcs=>{const b=53+((pcs[0]-5+12)%12);let prev=b;return pcs.map((p,i)=>{if(!i)return b;let m=prev+((p-prev%12+12)%12||12);prev=m;return m})};
+let progTimers=[];const stopProg=()=>{progTimers.forEach(clearTimeout);progTimers=[]};
+function kyShow(c){KB.marks={};voice(c.pcs).forEach((m,i)=>KB.marks[m]={c:i?'hi':'r',l:c.notes[i]});kbDraw()}
+function kyRender(){
+  const {t,names,out}=kyChords(),r=S.ky.root,kname=rootName(t,r)+' '+(S.ky.q==='maj'?'major':'minor');
+  document.querySelectorAll('#kyq button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.ky.q));
+  $('kyprog').innerHTML=PROGS[S.ky.q].map(([l],i)=>`<button data-i="${i}">▶ ${l}</button>`).join('');
+  const sh=names.join('').split('♯').length-1,fl=names.join('').split('♭').length-1;
+  const rel=S.ky.q==='maj'?`Relative minor: ${RMIN[(r+9)%12]} minor`:`Relative major: ${RMAJ[(r+3)%12]} major`;
+  Object.assign(KB,{lo:48,hi:72,tap:null,mid:false});
+  $('q').innerHTML=`<small>Key</small><span>${kname}</span>`;
+  $('stats').textContent=`${sh?sh+' sharp'+(sh>1?'s':''):fl?fl+' flat'+(fl>1?'s':''):'No sharps or flats'} · ${rel}`;
+  let h=`<div class="card"><h3>Chords in ${kname}</h3><div class="dia">${out.map((c,i)=>`<button data-k="${i}" aria-pressed="${i===kySel}"><i>${c.rn}</i><b>${c.sym}</b><small>${c.notes.join(' ')}</small></button>`).join('')}</div>`;
+  h+=`<p class="note">Scale: ${names.join(' ')}. Roman numerals: capitals are major, lower case minor, ° diminished.${S.ky.q==='min'?` In minor, players often swap v for a major V (${out.V.sym}: ${out.V.notes.join(' ')}), ${out.V.note}.`:''}</p></div>`;
+  $('info').innerHTML=h;
+  if(kySel>=0)kyShow(out[kySel]);else{const base=53+((r-5+12)%12);KB.marks={};t.iv.forEach((iv,i)=>KB.marks[base+iv]={c:i?'hi':'r',l:names[i]});kbDraw()}
+  fb(null,'');
+}
+$('info').addEventListener('click',e=>{const b=e.target.closest('.dia button');if(!b)return;stopProg();kySel=+b.dataset.k;
+  const c=kyChords().out[kySel];document.querySelectorAll('.dia button').forEach(x=>x.setAttribute('aria-pressed',x===b));kyShow(c);chord(voice(c.pcs))});
+$('kyroot').addEventListener('change',e=>{S.ky.root=+e.target.value;kySel=-1;stopProg();saveSet();kyRender()});
+$('kyq').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.ky.q=b.dataset.v;kySel=-1;stopProg();saveSet();kyRender()});
+$('kyscale').addEventListener('click',()=>{stopProg();kySel=-1;kyRender();const t=TT(S.ky.q==='maj'?'ion':'aeo'),b=53+((S.ky.root-5+12)%12);run([...t.iv.map(i=>b+i),b+12],.26)});
+$('kyprog').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;stopProg();
+  const [label,seq]=PROGS[S.ky.q][+b.dataset.i],{out}=kyChords();
+  seq.forEach((k,i)=>progTimers.push(setTimeout(()=>{const c=k==='V'?out.V:out[k];kyShow(c);chord(voice(c.pcs));
+    fb(null,`${label}: ${seq.map((x,j)=>{const cc=x==='V'?out.V:out[x];return j===i?'['+cc.sym+']':cc.sym}).join(' – ')}`);
+    document.querySelectorAll('.dia button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.k===String(k)))},i*1300)));
+});
+
+/* ---- Progress ---- */
+function pgRender(){
+  KB.tap=null;
+  $('q').innerHTML=`<small>My progress</small><span>Where you stand</span>`;$('stats').textContent=`This session: ${sessLine()}`;
+  const cls=m=>m===null?'':m>=.8?'ok':m>=.5?'mid':'bad';
+  const cells=[...Array(12).keys()].map(pc=>{const a=mastery(ST['n:'+pc]),b=mastery(ST['f:'+pc]),v=[a,b].filter(x=>x!==null),m=v.length?v.reduce((x,y)=>x+y)/v.length:null;
+    return `<span class="${cls(m)}">${nm(pc)}<small>${m===null?'not tried':Math.round(m*100)+'%'}</small></span>`}).join('');
+  const sum=pre=>{let n=0,ok=0;for(const k in ST)if(k.startsWith(pre)){n+=ST[k].n;ok+=ST[k].ok}return {n,ok}};
+  const weakest=(pre,label,c)=>Object.keys(ST).filter(k=>k.startsWith(pre)).map(k=>({k,m:mastery(ST[k])})).filter(x=>x.m<.8).sort((a,b)=>a.m-b.m).slice(0,c).map(x=>label(x.k.slice(pre.length)));
+  const rd=sum('r:'),bd=sum('b:');
+  const rw=weakest('r:',k=>oname(+k),5),bw=weakest('b:',k=>{const [id,r]=k.split(':'),t=TT(id);return rootName(t,+r)+(t.k==='c'?t.sf||' major':' '+t.sh.toLowerCase())},5);
+  const ear=Object.keys(EAR[4]).length?EAR[4].filter(i=>ST['e:'+i]).map(i=>{const s=ST['e:'+i],p=Math.round(s.ok/s.n*100);
+    return `<div class="brow"><span>${TT(i).sh}</span><i><b style="width:${p}%"></b></i><em>${p}%</em></div>`}).join(''):'';
+  const pct=s=>s.n?Math.round(s.ok/s.n*100)+'% of '+s.n:'not tried yet';
+  $('prog').innerHTML=`<div class="card"><h3>Note names</h3><p class="note">Name it and Find it together. Green is solid, gold getting there, red shaky.</p><div class="pgrid">${cells}</div></div>
+  <div class="card"><h3>Reading</h3><p>Right on ${pct(rd)}.</p>${rw.length?`<p class="note">Weakest: ${rw.join(' · ')}</p>`:''}</div>
+  <div class="card"><h3>Building</h3><p>Right on ${pct(bd)}.</p>${bw.length?`<p class="note">Weakest: ${bw.join(' · ')}</p>`:''}</div>
+  <div class="card"><h3>Ear</h3>${ear||'<p class="note">Not tried yet.</p>'}</div>`;
+  fb(null,'');
+}
+
+/* ---- Navigation & settings ---- */
+function go(){
+  clearTimeout(timer);stopProg();Q=null;lock=false;
+  if(!MODES[S.sec].includes(S.mode))S.mode=MODES[S.sec][0];
+  document.body.className='m-'+S.mode;
+  document.querySelectorAll('#sections button').forEach(b=>b.setAttribute('aria-selected',b.dataset.sec===S.sec));
+  document.querySelectorAll('#modes button').forEach(b=>{b.hidden=b.dataset.sec!==S.sec;b.setAttribute('aria-pressed',b.dataset.mode===S.mode)});
+  $('modes').style.display=MODES[S.sec].length>1?'':'none';
+  $('secdesc').textContent=DESC[S.mode];$('staff').hidden=true;KB.mid=false;
+  ({name:nameNext,find:findNext,build:buildNext,read:readNext,ear:earNext,explore:exRender,keys:kyRender,progress:pgRender})[S.mode]();
+  saveSet();
+}
+$('sections').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.sec=b.dataset.sec;S.mode=(S.last||{})[S.sec]||MODES[S.sec][0];go()});
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.mode=b.dataset.mode;S.last=Object.assign(S.last||{},{[S.sec]:S.mode});go()});
+function segSync(id,val){document.querySelectorAll('#'+id+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(val)))}
+function syncSettings(){
+  $('snd').setAttribute('aria-pressed',S.sound);$('clab').setAttribute('aria-pressed',S.clab);
+  segSync('acc',S.acc);segSync('nat',S.nat?1:0);segSync('oct',S.oct);segSync('rdclef',S.clef);segSync('earlvl',S.earL);
+  $('btypes').innerHTML=BUILDABLE.map(id=>`<button class="chip" data-id="${id}" aria-pressed="${S.bt.includes(id)}">${TT(id).sh}</button>`).join('');
+  fillSelects();
+}
+const seg=(id,fn)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!b.dataset.v)return;fn(b.dataset.v);saveSet();syncSettings();go()});
+seg('acc',v=>S.acc=v);seg('nat',v=>S.nat=v==='1');seg('oct',v=>S.oct=+v);seg('rdclef',v=>S.clef=v);seg('earlvl',v=>S.earL=+v);
+$('snd').addEventListener('click',()=>{S.sound=!S.sound;saveSet();syncSettings()});
+$('clab').addEventListener('click',()=>{S.clab=!S.clab;saveSet();syncSettings();kbDraw()});
+$('btypes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.id,on=S.bt.includes(id);
+  if(on&&S.bt.length===1)return;S.bt=on?S.bt.filter(x=>x!==id):[...S.bt,id];saveSet();syncSettings();if(S.mode==='build')go()});
+$('bcopy').addEventListener('click',()=>{const txt=JSON.stringify({app:'piano-master',v:1,saved:new Date().toISOString(),settings:S,stats:ST});$('btext').value=txt;
+  const fail=()=>{$('btext').select();$('bmsg').textContent='Copy the text in the box and keep it somewhere safe.'};
+  try{navigator.clipboard.writeText(txt).then(()=>{$('bmsg').textContent='Copied. Paste it into Notes to keep it safe.'},fail)}catch(e){fail()}});
+$('brest').addEventListener('click',()=>{let d=null;try{d=JSON.parse($('btext').value.trim())}catch(e){}
+  if(!d||d.app!=='piano-master'||!d.stats||typeof d.stats!=='object'){$('bmsg').textContent="That doesn't look like a Piano Master backup.";return}
+  const clean={};for(const [k,v] of Object.entries(d.stats))if(/^[nfrbe]:[\w:]{1,20}$/.test(k)&&v&&typeof v.n==='number'&&typeof v.ok==='number'&&typeof v.t==='number')clean[k]={n:v.n,ok:v.ok,t:v.t};
+  ST=clean;save('pm-stats',ST);$('bmsg').textContent=`Restored ${Object.keys(clean).length} practice records.`;$('btext').value='';go()});
+let resetArm=0;$('reset').addEventListener('click',()=>{if(Date.now()-resetArm>4000){resetArm=Date.now();$('rmsg').textContent='Tap again to erase all practice records.';return}
+  ST={};save('pm-stats',ST);Object.assign(sess,{ok:0,n:0,streak:0,best:0,t:0});$('rmsg').textContent='Progress reset.';resetArm=0;go()});
+document.addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select'))return;const k=e.key.toUpperCase();
+  if(S.mode==='name'&&LET.includes(k)&&k.length===1){const pc=LPC[LET.indexOf(k)],b=document.querySelector(`#keys button[data-pc="${pc}"]`);answerName(pc,b)}
+  else if(S.mode==='build'&&e.key==='Enter'){e.preventDefault();buildCheck()}});
+const kbRO=new ResizeObserver(()=>{if($('kb').clientWidth!==lastW)kbDraw()});kbRO.observe($('kbwrap'));
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(S.mode==='read'&&Q&&Q.m!=null)staffDraw(Q.m,Q.clef,Q.name)});
+syncSettings();go();
+try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+}
+</script>
+</body>
+</html>
